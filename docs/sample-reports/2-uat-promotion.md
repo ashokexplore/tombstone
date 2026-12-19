@@ -4,7 +4,7 @@
 |---:|---:|---:|---:|---:|---:|---:|---|
 | 27 | 5 | **5** | 3 | 19 | **4.5 MB** | 134 | 1 minute |
 
-Plan hash `6e35a855e4bdc66771e63159ca8eb97fef99bf5415e06d77f049e5b8e073f582`. The approver signs off on exactly this hash; `apply` refuses anything else.
+Plan hash `acf874b5fdc60edea5140a605285a916d26788ee30baaa29d58e744a696f160e`. The approver signs off on exactly this hash; `apply` refuses anything else.
 
 Nothing is deleted in this phase. Every object is moved to a reversible quarantine (renamed, hidden or made invisible). After 0 quiet days, run phase 2 (`purge`) to remove them.
 
@@ -34,7 +34,7 @@ Nothing is deleted in this phase. Every object is moved to a reversible quaranti
 
 | Object | In dev | Here | Why |
 |---|---|---|---|
-| `app.tmp_import_batch` | QUARANTINED | REVIEW |  |
+| `app.tmp_import_batch` | QUARANTINED | REVIEW | only 5 reads in 1 minute |
 
 ## Needs a human decision (REVIEW)
 

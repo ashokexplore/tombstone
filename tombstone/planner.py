@@ -79,7 +79,8 @@ def apply_promotion(findings: dict[str, Finding], cfg: dict, lower_ledger: list[
         if e["status"] in (QUARANTINED, PURGED) and (not f or f.verdict != CLEANUP):
             info["differs"].append({"fqn": fqn, "lower_status": e["status"],
                                     "here": f.verdict if f else "not found",
-                                    "why": (f.blockers + f.cautions)[:2] if f else []})
+                                    "why": ((f.blockers + f.cautions) or
+                                            [r for r in f.reasons if "read" in r])[:2] if f else []})
     for fqn, f in findings.items():
         if f.verdict != CLEANUP:
             continue

@@ -7,7 +7,7 @@ Supported: **Oracle**, **PostgreSQL**, **SQL Server / Azure SQL**, **MongoDB** (
 ## Try it in 2 minutes, no database needed
 
 ```bash
-git clone <this repo> && cd tombstone
+git clone https://github.com/ashokexplore/tombstone.git && cd tombstone
 pip install -e ".[demo]"
 python demo/run_demo.py
 ```

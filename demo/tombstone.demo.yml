@@ -1,0 +1,28 @@
+# Tombstone configuration for the live demo (two databases: shop_dev and shop_uat).
+engine: postgres
+schemas: [app]
+
+observation:
+  # DEMO ONLY: the demo's statistics are minutes old. In real use keep >= 30 days
+  # so month-end / quarter-end jobs are inside the evidence window.
+  min_stats_window_days: 0
+  stale_days: 90
+  quarantine_days: 0            # DEMO ONLY: real setups wait 14-30 days before purging
+
+protect:
+  - "app.audit_*"               # regulatory retention: never touched
+
+applications:
+  - name: shop-app
+    path: shop-app
+  - name: reporting-service
+    path: reporting-service
+
+hooks:
+  backup_command: "\"$TOMBSTONE_PYTHON\" ops/backup.py"
+
+environments:
+  dev:
+    connection: {dsn_env: SHOP_DEV_DSN}
+  uat:
+    connection: {dsn_env: SHOP_UAT_DSN}

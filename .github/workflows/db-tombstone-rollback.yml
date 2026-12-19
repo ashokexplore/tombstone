@@ -1,0 +1,38 @@
+# Break-glass: restore tombstoned objects. Uses the same <env>-apply approval gate.
+name: db-tombstone-rollback
+on:
+  workflow_dispatch:
+    inputs:
+      environment: { type: choice, options: [dev, uat, prod], required: true }
+      items: { description: "space separated item ids or fully-qualified names (or leave empty and give plan_hash)", required: false }
+      plan_hash: { description: "roll back everything one plan applied", required: false }
+      reason: { description: "incident / ticket reference", required: true }
+permissions: { contents: read }
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}-apply
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install ".[all]"
+      - name: Roll back
+        env:
+          DB_DSN: ${{ secrets.DB_DSN }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_CONNECTION_STRING: ${{ secrets.DB_CONNECTION_STRING }}
+          DB_URI: ${{ secrets.DB_URI }}
+          COSMOS_ENDPOINT: ${{ secrets.COSMOS_ENDPOINT }}
+          COSMOS_KEY: ${{ secrets.COSMOS_KEY }}
+          # inputs go through env vars, never straight into the script (prevents shell injection)
+          IN_ITEMS: ${{ inputs.items }}
+          IN_PLAN: ${{ inputs.plan_hash }}
+          IN_REASON: ${{ inputs.reason }}
+          IN_ENV: ${{ inputs.environment }}
+        run: |
+          ARGS=()
+          if [ -n "$IN_ITEMS" ]; then read -ra ITEMS <<< "$IN_ITEMS"; ARGS+=(--item "${ITEMS[@]}"); fi
+          if [ -n "$IN_PLAN" ]; then ARGS+=(--plan-hash "$IN_PLAN"); fi
+          tombstone rollback --config tombstone.yml --env "$IN_ENV" "${ARGS[@]}" --reason "$IN_REASON"

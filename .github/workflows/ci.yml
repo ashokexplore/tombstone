@@ -1,0 +1,53 @@
+# CI: unit tests + the live end-to-end demo on a real PostgreSQL.
+# The demo seeds the Acme Shop databases, drives traffic through the web app,
+# then runs analyze -> apply -> smoke -> promote to uat -> purge -> rollback and asserts every step.
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  live-demo:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[postgres]"
+      - name: Run the Acme Shop demo end to end
+        env:
+          DEMO_PG_ADMIN_URI: postgresql://postgres:postgres@localhost:5432/postgres
+        run: python demo/run_demo.py
+      - name: Publish the generated reports to the run summary
+        if: always()
+        run: |
+          for f in demo/out/dev/report.md demo/out/uat/report.md demo/out/dev-purge/report.md; do
+            [ -f "$f" ] && { cat "$f"; echo; echo '---'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-output
+          path: demo/out/

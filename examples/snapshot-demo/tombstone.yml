@@ -1,0 +1,26 @@
+# Demo configuration: runs fully offline against JSON snapshots.
+# For a live database see ../tombstone.example.yml
+engine: snapshot
+schemas: [app]
+
+observation:
+  min_stats_window_days: 30
+  stale_days: 90
+  quarantine_days: 0          # demo only: real setups use 14-30
+
+protect:
+  - "app.audit_*"             # regulatory retention
+
+applications:
+  - name: customer-portal
+    path: apps/customer-portal
+  - name: reporting-service
+    path: apps/reporting-service
+
+environments:
+  dev:
+    connection: {file: snapshots/dev.json}
+    ledger: {file: out/ledger.dev.json}
+  uat:
+    connection: {file: snapshots/uat.json}
+    ledger: {file: out/ledger.uat.json}

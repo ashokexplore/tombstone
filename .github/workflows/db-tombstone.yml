@@ -1,0 +1,178 @@
+# Tombstone: evidence-driven, approval-gated, reversible database cleanup.
+#
+#   analyze  (read-only)  -> impact report + sealed plan, shown in the run summary
+#   approve  (human)      -> GitHub Environment protection: required reviewers
+#   apply    (write)      -> executes only the plan whose hash was approved
+#   verify                -> smoke test; on failure the same run rolls everything back
+#   ledger                -> exported so the next environment can be promoted from it
+#
+# Run order: dev (quarantine) -> wait -> dev (purge)
+#            uat (quarantine, promote_from_run = dev run) -> uat (purge)
+#            prod (quarantine, promote_from_run = uat run) -> prod (purge)
+#
+# One-time setup, Settings -> Environments:
+#   dev, uat, prod              secrets: DB_DSN / DB_USER / DB_PASSWORD ... (read-only account)
+#   dev-apply, uat-apply,       secrets: same names, account allowed to ALTER/DROP
+#   prod-apply                  protection: required reviewers (DBA + app owner), prevent self-review,
+#                               deployment branches: main only; prod-apply: wait timer optional
+name: db-tombstone
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [dev, uat, prod]
+        required: true
+      phase:
+        description: "quarantine = reversible tombstone, purge = permanent removal of quiet tombstones"
+        type: choice
+        options: [quarantine, purge]
+        default: quarantine
+      promote_from_run:
+        description: "uat/prod quarantine only: run id of the lower environment's apply run (its ledger is the proof)"
+        required: false
+      dry_run:
+        description: Simulate apply without changing the database
+        type: boolean
+        default: false
+
+concurrency:
+  group: tombstone-${{ inputs.environment }}     # never two cleanups against one database at once
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read          # download the lower environment's ledger artifact
+
+env:
+  CONFIG: tombstone.yml
+  PY: "3.12"
+
+jobs:
+  analyze:
+    name: Analyze ${{ inputs.environment }} (${{ inputs.phase }})
+    runs-on: ubuntu-latest           # use a self-hosted runner if the database is not reachable from GitHub
+    environment: ${{ inputs.environment }}
+    outputs:
+      plan_hash: ${{ steps.plan.outputs.plan_hash }}
+      items: ${{ steps.plan.outputs.items }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Every application that talks to this database is checked out so its code can be scanned.
+      # Repeat per app; for private repos use a fine-grained read-only token or a GitHub App token.
+      - name: Check out application - customer-portal
+        uses: actions/checkout@v4
+        with:
+          repository: your-org/customer-portal
+          path: apps/customer-portal
+          token: ${{ secrets.APP_REPOS_READ_TOKEN }}
+      - name: Check out application - reporting-service
+        uses: actions/checkout@v4
+        with:
+          repository: your-org/reporting-service
+          path: apps/reporting-service
+          token: ${{ secrets.APP_REPOS_READ_TOKEN }}
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PY }}" }
+      - run: pip install ".[all]"
+
+      - name: Fetch promotion evidence from the lower environment
+        if: inputs.phase == 'quarantine' && inputs.promote_from_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tombstone-ledger-*
+          merge-multiple: true
+          path: promotion
+          run-id: ${{ inputs.promote_from_run }}
+          github-token: ${{ github.token }}
+
+      - name: Collect evidence, score and seal plan
+        id: plan
+        env:
+          DB_DSN: ${{ secrets.DB_DSN }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_CONNECTION_STRING: ${{ secrets.DB_CONNECTION_STRING }}
+          DB_URI: ${{ secrets.DB_URI }}
+          COSMOS_ENDPOINT: ${{ secrets.COSMOS_ENDPOINT }}
+          COSMOS_KEY: ${{ secrets.COSMOS_KEY }}
+        run: |
+          PROMO=""
+          if [ -d promotion ]; then PROMO="--promote-from $(ls promotion/*.json | head -1)"; fi
+          tombstone analyze --config "$CONFIG" --env "${{ inputs.environment }}" \
+            --phase "${{ inputs.phase }}" --out out $PROMO
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tombstone-plan-${{ inputs.environment }}-${{ inputs.phase }}
+          path: out/
+          retention-days: 90
+
+  apply:
+    name: Apply ${{ inputs.environment }} (approved plan ${{ needs.analyze.outputs.plan_hash }})
+    needs: analyze
+    if: needs.analyze.outputs.items != '0'
+    runs-on: ubuntu-latest
+    # ----> the approval gate: reviewers read the analyze summary, then approve this deployment
+    environment: ${{ inputs.environment }}-apply
+    env:
+      DB_DSN: ${{ secrets.DB_DSN }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      DB_CONNECTION_STRING: ${{ secrets.DB_CONNECTION_STRING }}
+      DB_URI: ${{ secrets.DB_URI }}
+      COSMOS_ENDPOINT: ${{ secrets.COSMOS_ENDPOINT }}
+      COSMOS_KEY: ${{ secrets.COSMOS_KEY }}
+      TOMBSTONE_APPROVER: ${{ github.triggering_actor }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PY }}" }
+      - run: pip install ".[all]"
+      - uses: actions/download-artifact@v4
+        with:
+          name: tombstone-plan-${{ inputs.environment }}-${{ inputs.phase }}
+          path: out
+
+      - name: Apply sealed plan
+        run: |
+          tombstone apply --config "$CONFIG" --env "${{ inputs.environment }}" \
+            --plan out/plan.json --expect-hash "${{ needs.analyze.outputs.plan_hash }}" \
+            --out out ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Smoke test the applications
+        id: smoke
+        if: inputs.dry_run == false
+        run: |
+          CMD=$(python -c "import yaml;print((yaml.safe_load(open('$CONFIG')).get('hooks') or {}).get('smoke_command') or '')")
+          if [ -n "$CMD" ]; then bash -c "$CMD"; else echo "no smoke_command configured"; fi
+
+      - name: Automatic rollback (smoke test failed)
+        if: failure() && steps.smoke.outcome == 'failure' && inputs.phase == 'quarantine'
+        run: |
+          tombstone rollback --config "$CONFIG" --env "${{ inputs.environment }}" \
+            --plan-hash "${{ needs.analyze.outputs.plan_hash }}" \
+            --reason "auto: smoke test failed in run ${{ github.run_id }}"
+
+      - name: Export ledger (promotion evidence for the next environment)
+        if: always()
+        run: tombstone ledger --config "$CONFIG" --env "${{ inputs.environment }}" --export out/ledger-${{ inputs.environment }}.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tombstone-ledger-${{ inputs.environment }}
+          path: out/ledger-${{ inputs.environment }}.json
+          retention-days: 400
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tombstone-apply-${{ inputs.environment }}-${{ inputs.phase }}
+          path: |
+            out/apply-*.json
+            out/rollback-*.sql
+          retention-days: 400

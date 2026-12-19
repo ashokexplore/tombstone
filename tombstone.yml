@@ -1,0 +1,65 @@
+# Tombstone configuration for one database. Copy per database (e.g. configs/orders-db.yml)
+# and point the workflow's CONFIG at it. Secrets come from GitHub Environment secrets.
+
+engine: oracle            # oracle | postgres | sqlserver | mongodb | cosmos | snapshot
+
+connection:
+  # oracle
+  dsn_env: DB_DSN                 # host:1521/SERVICE
+  user_env: DB_USER
+  password_env: DB_PASSWORD
+  # postgres:   dsn_env: DB_DSN    (postgresql://user:pass@host:5432/db)
+  # sqlserver:  connection_string_env: DB_CONNECTION_STRING
+  # mongodb:    uri_env: DB_URI
+  # cosmos:     endpoint_env: COSMOS_ENDPOINT, key_env: COSMOS_KEY, database: orders,
+  #             metrics_resource_id: /subscriptions/.../databaseAccounts/acct, metrics_days: 90
+
+schemas: [ORDERS_APP]       # owners / schemas / databases to analyse
+
+include_kinds: [table, view, index, column, collection, container]
+
+observation:
+  min_stats_window_days: 35   # must cover a month-end; raise to 95 to cover a quarter-end
+  stale_days: 90
+  quarantine_days: 21         # tombstones must stay untouched this long before purge
+  low_read_threshold: 5
+
+thresholds:
+  cleanup: 75                 # score needed to enter a plan
+  review: 50                  # score at which humans are asked to look
+
+protect:                      # never touched, whatever the evidence says
+  - "*.audit_*"
+  - "*.flyway_schema_history"
+  - "*.databasechangelog*"
+  - "*.__efmigrationshistory"
+  - "*.gdpr_*"
+
+applications:                 # every codebase that connects to this database
+  - name: customer-portal
+    path: apps/customer-portal
+  - name: reporting-service
+    path: apps/reporting-service
+    exclude: ["docs/*"]
+
+query_log:
+  enabled: true
+  limit: 20000
+  awr: false                  # oracle: also read DBA_HIST_SQLTEXT (Diagnostics Pack licence required)
+
+promotion:
+  require:                    # an environment only accepts objects proven in the one below it
+    uat: dev
+    prod: uat
+
+hooks:
+  # runs before a purge; $TOMBSTONE_OBJECTS lists what is about to be removed
+  backup_command: "./scripts/backup-before-purge.sh"
+  # runs after apply; non-zero exit = automatic rollback of this run's quarantine
+  smoke_command: "./scripts/smoke.sh"
+
+environments:                 # per-environment overrides
+  dev:
+    observation: {min_stats_window_days: 14, quarantine_days: 7}
+  prod:
+    observation: {quarantine_days: 30}

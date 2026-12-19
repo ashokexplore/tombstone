@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tombstone-db"
+version = "0.1.0"
+description = "Evidence-driven, reversible cleanup of obsolete database objects (Oracle, PostgreSQL, SQL Server, MongoDB, Cosmos DB)"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["PyYAML>=6"]
+
+[project.optional-dependencies]
+postgres  = ["psycopg[binary]>=3.1"]
+oracle    = ["oracledb>=2.0"]
+sqlserver = ["pyodbc>=5.0"]
+mongodb   = ["pymongo>=4.6"]
+cosmos    = ["azure-cosmos>=4.5", "azure-identity>=1.15", "azure-monitor-query>=1.2"]
+all       = ["tombstone-db[postgres,oracle,sqlserver,mongodb,cosmos]"]
+dev       = ["pytest>=8"]
+demo      = ["psycopg[binary]>=3.1", "pgserver>=0.1"]   # pgserver: throwaway local PostgreSQL, no Docker
+
+[project.scripts]
+tombstone = "tombstone.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["tombstone*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]   # demo/ and examples/ contain sample app code, not tests of tombstone

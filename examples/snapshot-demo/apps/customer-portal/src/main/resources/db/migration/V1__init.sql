@@ -1,0 +1,14 @@
+CREATE TABLE app.customers (id bigserial PRIMARY KEY, email text UNIQUE, name text, fax_number text);
+CREATE TABLE app.orders (id bigserial PRIMARY KEY, customer_id bigint REFERENCES app.customers, status text, legacy_flag char(1), created_at timestamptz);
+CREATE TABLE app.order_items (id bigserial PRIMARY KEY, order_id bigint REFERENCES app.orders, sku text, qty int);
+CREATE TABLE app.legacy_promo_2019 (id serial PRIMARY KEY, code text, discount numeric);
+CREATE TABLE app.tmp_import_batch (id serial, payload jsonb);
+CREATE TABLE app.customer_notes_old (id serial PRIMARY KEY, customer_id bigint, note text);
+CREATE TABLE app.audit_events (id bigserial PRIMARY KEY, actor text, event text, at timestamptz);
+CREATE TABLE app.event_outbox (id bigserial PRIMARY KEY, topic text, body jsonb);
+CREATE INDEX idx_orders_customer_id ON app.orders(customer_id);
+CREATE INDEX idx_orders_legacy_status ON app.orders(status, legacy_flag);
+CREATE INDEX idx_orders_created_at_dup ON app.orders(created_at);
+CREATE INDEX idx_orders_created_at ON app.orders(created_at);
+CREATE VIEW app.v_promo_summary AS SELECT code, discount FROM app.legacy_promo_2019;
+CREATE VIEW app.v_customer_dashboard AS SELECT c.id, c.name, count(o.id) orders FROM app.customers c LEFT JOIN app.orders o ON o.customer_id = c.id GROUP BY c.id, c.name;

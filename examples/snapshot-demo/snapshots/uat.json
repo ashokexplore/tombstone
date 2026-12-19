@@ -1,0 +1,326 @@
+{
+ "engine": "postgres",
+ "schemas": [
+  "app"
+ ],
+ "objects": [
+  {
+   "kind": "table",
+   "schema": "app",
+   "name": "customers",
+   "size_bytes": 859832320,
+   "rows": 1900000,
+   "usage": {
+    "reads": 1250000,
+    "writes": 40000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_tables"
+   },
+   "dependents": [
+    "app.orders",
+    "app.v_customer_dashboard"
+   ]
+  },
+  {
+   "kind": "table",
+   "schema": "app",
+   "name": "orders",
+   "size_bytes": 6710886400,
+   "rows": 14000000,
+   "usage": {
+    "reads": 9800000,
+    "writes": 2100000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_tables"
+   },
+   "dependents": [
+    "app.order_items",
+    "app.v_customer_dashboard"
+   ],
+   "depends_on": [
+    "app.customers"
+   ]
+  },
+  {
+   "kind": "table",
+   "schema": "app",
+   "name": "order_items",
+   "size_bytes": 9542041600,
+   "rows": 52000000,
+   "usage": {
+    "reads": 7200000,
+    "writes": 3900000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_tables"
+   },
+   "depends_on": [
+    "app.orders"
+   ]
+  },
+  {
+   "kind": "table",
+   "schema": "app",
+   "name": "legacy_promo_2019",
+   "size_bytes": 1520435200,
+   "rows": 3100000,
+   "usage": {
+    "reads": 0,
+    "writes": 0,
+    "window_days": 120.0,
+    "source": "pg_stat_user_tables"
+   },
+   "dependents": [
+    "app.v_promo_summary"
+   ]
+  },
+  {
+   "kind": "table",
+   "schema": "app",
+   "name": "tmp_import_batch",
+   "size_bytes": 2411724800,
+   "rows": 880000,
+   "usage": {
+    "reads": 312,
+    "writes": 880000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_tables"
+   }
+  },
+  {
+   "kind": "table",
+   "schema": "app",
+   "name": "customer_notes_old",
+   "size_bytes": 671088640,
+   "rows": 410000,
+   "usage": {
+    "reads": 0,
+    "writes": 0,
+    "window_days": 120.0,
+    "source": "pg_stat_user_tables"
+   }
+  },
+  {
+   "kind": "table",
+   "schema": "app",
+   "name": "audit_events",
+   "size_bytes": 13421772800,
+   "rows": 61000000,
+   "usage": {
+    "reads": 0,
+    "writes": 6500000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_tables"
+   }
+  },
+  {
+   "kind": "table",
+   "schema": "app",
+   "name": "event_outbox",
+   "size_bytes": 36700160,
+   "rows": 48000,
+   "usage": {
+    "reads": 0,
+    "writes": 48000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_tables"
+   }
+  },
+  {
+   "kind": "index",
+   "schema": "app",
+   "name": "customers_pkey",
+   "parent": "customers",
+   "size_bytes": 42991616,
+   "flags": [
+    "primary_key",
+    "unique"
+   ],
+   "ddl": "CREATE UNIQUE INDEX customers_pkey ON app.customers USING btree (id)",
+   "usage": {
+    "reads": 990000,
+    "writes": 40000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_indexes"
+   }
+  },
+  {
+   "kind": "index",
+   "schema": "app",
+   "name": "customers_email_key",
+   "parent": "customers",
+   "size_bytes": 92274688,
+   "flags": [
+    "unique"
+   ],
+   "ddl": "CREATE UNIQUE INDEX customers_email_key ON app.customers USING btree (email)",
+   "usage": {
+    "reads": 210000,
+    "writes": 40000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_indexes"
+   }
+  },
+  {
+   "kind": "index",
+   "schema": "app",
+   "name": "orders_pkey",
+   "parent": "orders",
+   "size_bytes": 314572800,
+   "flags": [
+    "primary_key",
+    "unique"
+   ],
+   "ddl": "CREATE UNIQUE INDEX orders_pkey ON app.orders USING btree (id)",
+   "usage": {
+    "reads": 4400000,
+    "writes": 2100000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_indexes"
+   }
+  },
+  {
+   "kind": "index",
+   "schema": "app",
+   "name": "idx_orders_customer_id",
+   "parent": "orders",
+   "size_bytes": 325058560,
+   "flags": [
+    "fk_support"
+   ],
+   "ddl": "CREATE INDEX idx_orders_customer_id ON app.orders USING btree (customer_id)",
+   "usage": {
+    "reads": 5100000,
+    "writes": 2100000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_indexes"
+   }
+  },
+  {
+   "kind": "index",
+   "schema": "app",
+   "name": "idx_orders_legacy_status",
+   "parent": "orders",
+   "size_bytes": 440401920,
+   "flags": [],
+   "ddl": "CREATE INDEX idx_orders_legacy_status ON app.orders USING btree (status, legacy_flag)",
+   "usage": {
+    "reads": 0,
+    "writes": 2100000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_indexes"
+   }
+  },
+  {
+   "kind": "index",
+   "schema": "app",
+   "name": "idx_orders_created_at_dup",
+   "parent": "orders",
+   "size_bytes": 319815680,
+   "flags": [],
+   "ddl": "CREATE INDEX idx_orders_created_at_dup ON app.orders USING btree (created_at)",
+   "usage": {
+    "reads": 0,
+    "writes": 2100000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_indexes"
+   }
+  },
+  {
+   "kind": "index",
+   "schema": "app",
+   "name": "idx_orders_created_at",
+   "parent": "orders",
+   "size_bytes": 319815680,
+   "flags": [],
+   "ddl": "CREATE INDEX idx_orders_created_at ON app.orders USING btree (created_at)",
+   "usage": {
+    "reads": 380000,
+    "writes": 2100000,
+    "window_days": 120.0,
+    "source": "pg_stat_user_indexes"
+   }
+  },
+  {
+   "kind": "index",
+   "schema": "app",
+   "name": "legacy_promo_2019_pkey",
+   "parent": "legacy_promo_2019",
+   "size_bytes": 73400320,
+   "flags": [
+    "primary_key",
+    "unique"
+   ],
+   "ddl": "CREATE UNIQUE INDEX legacy_promo_2019_pkey ON app.legacy_promo_2019 USING btree (id)",
+   "usage": {
+    "reads": 0,
+    "writes": 0,
+    "window_days": 120.0,
+    "source": "pg_stat_user_indexes"
+   }
+  },
+  {
+   "kind": "view",
+   "schema": "app",
+   "name": "v_promo_summary",
+   "depends_on": [
+    "app.legacy_promo_2019"
+   ],
+   "ddl": " SELECT code, discount FROM app.legacy_promo_2019;",
+   "usage": {
+    "window_days": 120.0,
+    "source": "pg_views (no runtime counters)"
+   }
+  },
+  {
+   "kind": "view",
+   "schema": "app",
+   "name": "v_customer_dashboard",
+   "depends_on": [
+    "app.customers",
+    "app.orders"
+   ],
+   "ddl": " SELECT c.id, c.name, count(o.id) AS orders FROM app.customers c LEFT JOIN app.orders o ON o.customer_id = c.id GROUP BY c.id, c.name;",
+   "usage": {
+    "window_days": 120.0,
+    "source": "pg_views (no runtime counters)"
+   }
+  },
+  {
+   "kind": "column",
+   "schema": "app",
+   "name": "fax_number",
+   "parent": "customers",
+   "flags": [
+    "all_null"
+   ],
+   "usage": {
+    "source": "pg_stats"
+   }
+  },
+  {
+   "kind": "column",
+   "schema": "app",
+   "name": "legacy_flag",
+   "parent": "orders",
+   "flags": [
+    "constant"
+   ],
+   "usage": {
+    "source": "pg_stats"
+   }
+  }
+ ],
+ "routines": [
+  [
+   "app.purge_old_outbox",
+   "BEGIN\n  DELETE FROM app.event_outbox WHERE id < (SELECT max(id) - 100000 FROM app.event_outbox);\nEND;"
+  ]
+ ],
+ "query_log": [
+  "SELECT o.* FROM app.orders o JOIN app.order_items i ON i.order_id = o.id WHERE o.customer_id = $1",
+  "SELECT * FROM app.v_customer_dashboard ORDER BY orders DESC LIMIT $1",
+  "INSERT INTO app.audit_events(actor, event, at) VALUES ($1, $2, now())",
+  "SELECT id, email, name FROM app.customers WHERE email = $1",
+  "INSERT INTO app.orders SELECT * FROM app.tmp_import_batch WHERE batch = $1"
+ ]
+}
